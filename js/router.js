@@ -3,15 +3,23 @@
 // Works on GitHub Pages (no server rewrites needed) and keeps the back button working.
 import { setActiveNav } from './components/navbar.js';
 
-const SCREENS = ['home', 'find', 'detail', 'saved', 'profile', 'settings', 'admin', 'admin-edit', 'admin-stock', 'sysadmin', 'location'];
+const SCREENS = ['home', 'find', 'detail', 'saved', 'profile', 'settings', 'admin', 'admin-edit', 'admin-stock', 'sysadmin', 'location',
+  'consult', 'consult-new', 'chat', 'pro-profile'];
 
 // Screens with forms: background refreshes must not re-render these and wipe what's being typed.
-export const FORM_SCREENS = new Set(['profile', 'settings', 'admin-edit', 'admin-stock', 'location']);
+// The chat updates itself live, so it is here too.
+export const FORM_SCREENS = new Set(['profile', 'settings', 'admin-edit', 'admin-stock', 'location', 'consult-new', 'chat', 'pro-profile']);
 
 const renderers = {};
+const leaveHandlers = {};
+let lastScreen = null;
 let internalNavigations = 0;
 
-export function registerScreen(name, render) { renderers[name] = render; }
+// onLeave runs when the user navigates away (e.g. the chat stops listening for messages).
+export function registerScreen(name, render, onLeave) {
+  renderers[name] = render;
+  if (onLeave) leaveHandlers[name] = onLeave;
+}
 
 export function currentRoute() {
   const [, screen = 'home', param = null] = window.location.hash.replace(/^#/, '').split('/');
@@ -32,6 +40,8 @@ export function back(fallback = 'find') {
 
 export function render() {
   const { screen, param } = currentRoute();
+  if (lastScreen && lastScreen !== screen) leaveHandlers[lastScreen]?.();
+  lastScreen = screen;
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === `scr-${screen}`));
   setActiveNav(screen);
   renderers[screen]?.(param);

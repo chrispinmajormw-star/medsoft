@@ -11,6 +11,8 @@ export const store = {
   saved: new Set(),
   user: null,
   profile: null,
+  myProfessional: null,  // the signed-in professional's own profile (public.professionals)
+  consultUnread: 0,      // unread chat messages + waiting requests, for the Consult tab badge
   isSystemAdmin: false, // from public.system_admins; only settable in the Supabase SQL editor
   theme: savedTheme(),
   // The user's location, as they chose it (see location.js). null until they choose.
@@ -39,16 +41,28 @@ export function displayName() {
 export function accountType() {
   if (!store.user) return 'guest';
   if (store.isSystemAdmin) return 'system_admin';
-  return store.profile?.role === 'facility_admin' ? 'facility_admin' : 'user';
+  if (store.profile?.role === 'facility_admin') return 'facility_admin';
+  if (store.profile?.role === 'professional') return 'professional';
+  return 'user';
 }
 
 export const ACCOUNT_LABELS = {
   guest: 'Guest',
   user: 'User account',
   facility_admin: 'Facility account',
+  professional: 'Health professional',
   system_admin: 'System admin',
 };
 
 export function isFacilityAdmin() {
   return accountType() === 'facility_admin';
+}
+
+export function isProfessional() {
+  return accountType() === 'professional';
+}
+
+// Verified by a system admin, so allowed to take consultations.
+export function isApprovedProfessional() {
+  return isProfessional() && store.myProfessional?.status === 'approved';
 }

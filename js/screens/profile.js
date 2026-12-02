@@ -41,6 +41,8 @@ function authView() {
             <span>I'm looking for care<small>Find places, check stock and save favourites.</small></span></label>
           <label class="choice"><input type="radio" name="account_type" value="facility_admin">
             <span>I run a pharmacy, clinic or hospital<small>List your facility and keep its stock up to date.</small></span></label>
+          <label class="choice"><input type="radio" name="account_type" value="professional">
+            <span>I'm a health professional<small>Doctors, psychologists, nurses and others: chat with patients once verified.</small></span></label>
         </fieldset>
         <label class="field">Full name<input name="full_name" autocomplete="name" required></label>` : ''}
         <label class="field">Email<input name="email" type="email" autocomplete="email" required></label>
@@ -56,10 +58,13 @@ function accountView() {
   const name = displayName();
   const type = accountType();
   const mine = store.myFacilities[0];
-  const pillClass = { system_admin: 'sysadmin-pill', facility_admin: 'pending', user: 'open' }[type];
+  const pillClass = { system_admin: 'sysadmin-pill', facility_admin: 'pending', professional: 'pro-pill', user: 'open' }[type];
+  const pro = store.myProfessional;
+  const proState = !pro ? 'Set up your profile' : { pending: 'Waiting for verification', approved: 'Verified', rejected: 'Needs changes' }[pro.status];
   const roleRow = {
     system_admin: `<button class="menu-row" data-action="go" data-screen="sysadmin">${ICON.shield}<span>System admin dashboard</span><small>Review listings</small></button>`,
     facility_admin: `<button class="menu-row" data-action="go" data-screen="admin">${ICON.building}<span>My facility</span><small>${esc(mine ? mine.name : 'Not added yet')}</small></button>`,
+    professional: `<button class="menu-row" data-action="go" data-screen="pro-profile">${ICON.stethoscope}<span>Professional profile</span><small>${esc(proState)}</small></button>`,
     user: `<button class="menu-row" data-action="become-admin">${ICON.building}<span>Register a facility</span><small>For pharmacies, clinics, hospitals</small></button>`,
   }[type];
   return `
@@ -71,6 +76,7 @@ function accountView() {
     </div>
     <div class="card menu-list">
       ${roleRow}
+      <button class="menu-row" data-action="go" data-screen="consult">${ICON.chat}<span>${type === 'professional' ? 'Consultations' : 'Talk to a professional'}</span><small>${store.consultUnread ? `${store.consultUnread} new` : ''}</small></button>
       <button class="menu-row" data-action="go" data-screen="saved">${ICON.saved}<span>Saved places</span><small>${store.saved.size}</small></button>
       ${settingsRow()}
       ${locationRow()}

@@ -3,7 +3,7 @@
 import { store } from '../store.js';
 import { ICON } from '../icons.js';
 import * as api from '../api.js';
-import { esc, typeLabel, timeAgo, hoursLabel, telUrl, KINDS } from '../utils.js';
+import { esc, typeLabel, timeAgo, hoursLabel, telUrl, KINDS, professionInfo } from '../utils.js';
 import { badge, emptyState, loadingList } from '../components/cards.js';
 import { toast } from '../components/toast.js';
 import { refreshAfterAdminChange } from '../data.js';
@@ -17,6 +17,9 @@ const FILTERS = [
 ];
 
 let filter = 'pending';
+let view = 'facilities';   // 'facilities' | 'professionals'
+let proFilter = 'pending';
+let pros = [];             // from admin_list_professionals() (null if 009 not run)
 let list = [];
 let stats = null;
 let loadToken = 0;
@@ -89,7 +92,77 @@ function reviewCard(f) {
     </div>`;
 }
 
+function viewSwitch() {
+  const n = pros ? pros.filter(p => p.status === 'pending').length : 0;
+  return `
+    <div class="segmented admin-switch">
+      <button type="button" data-action="sysadmin-view" data-view="facilities" class="${view === 'facilities' ? 'active' : ''}">Facilities${stats?.pending ? ` (${stats.pending})` : ''}</button>
+      <button type="button" data-action="sysadmin-view" data-view="professionals" class="${view === 'professionals' ? 'active' : ''}">Professionals${n ? ` (${n})` : ''}</button>
+    </div>`;
+}
+
+const PRO_PILL = {
+  pending: '<span class="pill pending">Pending review</span>',
+  approved: '<span class="pill open">Verified</span>',
+  rejected: '<span class="pill closed">Rejected</span>',
+};
+
+function proReviewCard(p) {
+  const actions = p.status === 'pending'
+    ? `<button class="btn btn-sm" data-action="sysadmin-pro-approve" data-id="${p.user_id}">${ICON.check} Approve</button>
+       <button class="btn btn-sm btn-outline btn-danger-outline" data-action="sysadmin-pro-reject" data-id="${p.user_id}">Reject…</button>`
+    : p.status === 'rejected'
+      ? `<button class="btn btn-sm" data-action="sysadmin-pro-approve" data-id="${p.user_id}">${ICON.check} Approve</button>
+         <button class="btn btn-sm btn-outline btn-danger-outline" data-action="sysadmin-pro-reject" data-id="${p.user_id}">Change reason…</button>`
+      : `<button class="btn btn-sm btn-outline btn-danger-outline" data-action="sysadmin-pro-reject" data-id="${p.user_id}" data-suspend="1">Suspend…</button>`;
+  return `
+    <div class="card admin-card review-card">
+      <div class="rc-top">
+        <div class="chat-avatar pro">${esc(p.display_name.replace(/^Dr\.?\s+/i, '').charAt(0).toUpperCase())}</div>
+        <div class="rc-title">
+          <h4>${esc(p.display_name)}</h4>
+          <p>${esc(professionInfo(p.profession).label)}${p.specialty ? `, ${esc(p.specialty)}` : ''}</p>
+        </div>
+        ${PRO_PILL[p.status]}
+      </div>
+      <div class="review-facts">
+        <div><span>Registered with</span><span>${esc(p.license_body)}</span></div>
+        <div><span>Registration no.</span><span>${esc(p.license_number)}</span></div>
+        <div><span>Works at</span><span>${esc(p.workplace || 'Not given')}</span></div>
+        <div><span>Account</span><span>${esc(p.email || '')}${p.phone ? `<br><a href="${telUrl(p.phone)}">${esc(p.phone)}</a>` : ''}</span></div>
+        <div><span>Languages</span><span>${esc((p.languages || []).join(', '))}</span></div>
+        <div><span>Submitted</span><span>${timeAgo(p.updated_at)}${p.reviewed_at ? `, reviewed ${timeAgo(p.reviewed_at)}` : ''}</span></div>
+        ${p.status === 'approved' ? `<div><span>Consultations</span><span>${p.consultations}</span></div>` : ''}
+      </div>
+      ${p.bio ? `<p class="pro-bio">${esc(p.bio)}</p>` : ''}
+      ${p.review_note ? `<p class="review-note"><b>Reason given:</b> ${esc(p.review_note)}</p>` : ''}
+      <p class="pro-meta">Check the registration number with ${esc(p.license_body)} before approving.</p>
+      <div class="admin-actions">${actions}</div>
+    </div>`;
+}
+
+function paintProfessionals() {
+  const body = document.getElementById('sysadminBody');
+  if (pros === null) {
+    body.innerHTML = `${viewSwitch()}${emptyState('info', 'Run supabase/009_consultations.sql in Supabase to turn on health professionals.')}`;
+    return;
+  }
+  const count = s => (s === 'all' ? pros.length : pros.filter(p => p.status === s).length);
+  const shown = proFilter === 'all' ? pros : pros.filter(p => p.status === proFilter);
+  body.innerHTML = `
+    ${viewSwitch()}
+    <div class="stat-grid">
+      ${[['pending', 'Pending'], ['approved', 'Verified'], ['rejected', 'Rejected']].map(([s, label]) =>
+        `<button class="stat-tile ${proFilter === s ? 'active' : ''}" data-action="sysadmin-pro-filter" data-filter="${s}"><b>${count(s)}</b><span>${label}</span></button>`).join('')}
+    </div>
+    <p class="admin-intro">Professionals can take consultations only after you approve them. You can't read their chats.${stats?.consultations_active != null ? ` ${stats.consultations_active} consultation${stats.consultations_active === 1 ? ' is' : 's are'} open now.` : ''}</p>
+    <div class="chips">${[['pending', 'Pending'], ['approved', 'Verified'], ['rejected', 'Rejected'], ['all', 'All']].map(([s, label]) =>
+      `<button class="chip ${proFilter === s ? 'active' : ''}" data-action="sysadmin-pro-filter" data-filter="${s}">${label} (${count(s)})</button>`).join('')}</div>
+    <div class="list-wrap">${shown.length ? shown.map(proReviewCard).join('') : emptyState('shield', proFilter === 'pending' ? 'No professionals waiting for review.' : 'None here.')}</div>`;
+}
+
 function paint() {
+  if (view === 'professionals') { paintProfessionals(); return; }
   const body = document.getElementById('sysadminBody');
   const shown = filter === 'all' ? list : list.filter(f => reviewState(f) === filter);
   const emptyText = {
@@ -100,6 +173,7 @@ function paint() {
     all: 'No facilities yet.',
   }[filter];
   body.innerHTML = `
+    ${viewSwitch()}
     ${statsBar()}
     ${chips()}
     <div class="list-wrap">${shown.length ? shown.map(reviewCard).join('') : emptyState('shield', emptyText)}</div>`;
@@ -115,10 +189,15 @@ export async function renderSysadmin() {
   if (!stats) body.innerHTML = `<div class="list-wrap" style="padding-top:8px">${loadingList(3)}</div>`;
   const token = ++loadToken;
   try {
-    const [nextList, nextStats] = await Promise.all([api.adminListFacilities(), api.adminStats()]);
+    const [nextList, nextStats, nextPros] = await Promise.all([
+      api.adminListFacilities(),
+      api.adminStats(),
+      api.adminListProfessionals().catch(() => null), // null until 009 is run
+    ]);
     if (token !== loadToken) return; // a newer load started
     list = nextList;
     stats = nextStats;
+    pros = nextPros;
     paint();
   } catch (err) {
     if (token !== loadToken) return;
@@ -133,6 +212,37 @@ async function afterReview(message) {
 }
 
 export const sysadminActions = {
+  'sysadmin-view': el => { view = el.dataset.view; paint(); },
+  'sysadmin-pro-filter': el => { proFilter = el.dataset.filter; paint(); },
+  'sysadmin-pro-approve': async el => {
+    const p = pros?.find(x => x.user_id === el.dataset.id);
+    if (!p) return;
+    if (!confirm(`Approve ${p.display_name} as a verified ${professionInfo(p.profession).short.toLowerCase()}?\n\nOnly approve after checking registration ${p.license_number} with ${p.license_body}.`)) return;
+    el.disabled = true;
+    try {
+      await api.adminReviewProfessional(p.user_id, true);
+      toast(`${p.display_name} can now take consultations.`);
+      await renderSysadmin();
+    } catch (err) {
+      el.disabled = false;
+      toast(err.message || 'Could not approve.');
+    }
+  },
+  'sysadmin-pro-reject': async el => {
+    const p = pros?.find(x => x.user_id === el.dataset.id);
+    if (!p) return;
+    const suspend = Boolean(el.dataset.suspend);
+    const reason = prompt(`${suspend ? 'Suspend' : 'Reject'} ${p.display_name}?\n\nWrite the reason. They will see it on their profile.`, p.review_note || '');
+    if (reason === null) return;
+    if (!reason.trim()) { toast('Add a reason so they know what to fix.'); return; }
+    try {
+      await api.adminReviewProfessional(p.user_id, false, reason.trim());
+      toast(`${p.display_name} ${suspend ? 'suspended' : 'rejected'}.`);
+      await renderSysadmin();
+    } catch (err) {
+      toast(err.message || 'Could not save.');
+    }
+  },
   'sysadmin-filter': el => { filter = el.dataset.filter; paint(); },
   'sysadmin-reload': () => renderSysadmin(),
   'sysadmin-approve': async el => {

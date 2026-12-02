@@ -8,6 +8,33 @@ export const FACILITY_TYPES = [
 export const typeInfo = t => FACILITY_TYPES.find(x => x.id === t) || FACILITY_TYPES[0];
 export const typeLabel = t => typeInfo(t).label;
 
+// Health professionals who can take consultations. ids match professionals.profession in the database.
+export const PROFESSIONS = [
+  { id: 'doctor', label: 'Doctor (general practitioner)', short: 'Doctor', plural: 'doctors' },
+  { id: 'physician', label: 'Physician / specialist', short: 'Physician', plural: 'physicians' },
+  { id: 'psychologist', label: 'Psychologist', short: 'Psychologist', plural: 'psychologists' },
+  { id: 'counsellor', label: 'Counsellor', short: 'Counsellor', plural: 'counsellors' },
+  { id: 'nurse', label: 'Nurse / midwife', short: 'Nurse', plural: 'nurses' },
+  { id: 'clinical_officer', label: 'Clinical officer', short: 'Clinical officer', plural: 'clinical officers' },
+  { id: 'pharmacist', label: 'Pharmacist', short: 'Pharmacist', plural: 'pharmacists' },
+  { id: 'dietitian', label: 'Nutritionist / dietitian', short: 'Nutritionist', plural: 'nutritionists' },
+  { id: 'dentist', label: 'Dentist', short: 'Dentist', plural: 'dentists' },
+  { id: 'physiotherapist', label: 'Physiotherapist', short: 'Physiotherapist', plural: 'physiotherapists' },
+];
+export const professionInfo = id => PROFESSIONS.find(p => p.id === id) || { id, label: id, short: id, plural: id };
+// Mental-health chats get a crisis note.
+export const isMentalHealth = id => id === 'psychologist' || id === 'counsellor';
+
+export function chatTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  return sameDay
+    ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
 export const STOCK_STATUS = {
   in_stock: 'In stock',
   low: 'Running low',

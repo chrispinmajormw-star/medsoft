@@ -5,7 +5,7 @@ import * as api from './api.js';
 import { hydrateIcons } from './icons.js';
 import { getDevicePosition, applyTheme, rememberRadius } from './utils.js';
 import { loadFacilities, loadMyFacilities, applyPosition, allFacilityIds } from './data.js';
-import { renderNavbars } from './components/navbar.js';
+import { renderNavbars, setConsultBadge } from './components/navbar.js';
 import { toast } from './components/toast.js';
 import { registerScreen, startRouter, render, go, back, currentRoute, FORM_SCREENS } from './router.js';
 import { renderHome } from './screens/home.js';
@@ -19,6 +19,10 @@ import { renderAdminEdit, adminEditActions, adminEditChanges, adminEditSubmits }
 import { renderAdminStock, adminStockActions, adminStockSubmits } from './screens/admin-stock.js';
 import { renderSysadmin, sysadminActions } from './screens/sysadmin.js';
 import { renderLocation, locationActions } from './screens/location.js';
+import { renderConsult, consultActions, consultChanges, consultCache, loadConsultData, unreadTotal } from './screens/consult.js';
+import { renderConsultNew, consultNewChanges, consultNewSubmits } from './screens/consult-new.js';
+import { renderChat, leaveChat, chatSubmits, chatActions, setOnChatRead } from './screens/chat.js';
+import { renderProProfile, proProfileSubmits } from './screens/pro-profile.js';
 import { restoreLocalLocation, savedChoice, locationFromProfile, saveLocation, useDeviceLocation, applyLocation } from './location.js';
 import { refreshMapSize } from './screens/map.js';
 
@@ -33,6 +37,10 @@ registerScreen('admin-edit', renderAdminEdit);
 registerScreen('admin-stock', renderAdminStock);
 registerScreen('sysadmin', renderSysadmin);
 registerScreen('location', renderLocation);
+registerScreen('consult', renderConsult);
+registerScreen('consult-new', renderConsultNew);
+registerScreen('chat', renderChat, leaveChat);
+registerScreen('pro-profile', renderProProfile);
 
 const isFormScreen = () => FORM_SCREENS.has(currentRoute().screen);
 
@@ -63,10 +71,14 @@ async function setUser(user, { reloadFacilities = true } = {}) {
 
   store.profile = null;
   store.isSystemAdmin = false;
+  store.myProfessional = null;
+  consultCache.items = [];
+  consultCache.loaded = false;
   if (store.user) {
     try { store.profile = await api.fetchProfile(store.user.id); }
     catch (err) { console.error('Failed to load profile', err); }
     store.isSystemAdmin = await api.fetchIsSystemAdmin(store.user);
+    if (store.profile?.role === 'professional') store.myProfessional = await api.fetchMyProfessional(store.user);
     applyProfilePreferences();
     await syncLocationWithAccount();
     await api.mergeLocalSavedInto(store.user, allFacilityIds());
@@ -77,8 +89,20 @@ async function setUser(user, { reloadFacilities = true } = {}) {
     reloadFacilities ? loadFacilities({ quiet: true }) : null,
   ]);
   renderNavbars(isFacilityAdmin(), store.isSystemAdmin);
+  refreshConsultBadge();
   return true;
 }
+
+// Unread messages (and, for verified professionals, waiting requests) on the Consult tab.
+async function refreshConsultBadge() {
+  if (store.mode !== 'live' || !store.user) { store.consultUnread = 0; setConsultBadge(0); return; }
+  try {
+    await loadConsultData();
+    store.consultUnread = unreadTotal();
+  } catch { /* keep the last count */ }
+  setConsultBadge(store.consultUnread);
+}
+setOnChatRead(() => { store.consultUnread = unreadTotal(); setConsultBadge(store.consultUnread); });
 
 async function handleAuthSubmit(form) {
   const errorEl = document.getElementById('authError');
@@ -103,6 +127,7 @@ async function handleAuthSubmit(form) {
       }
       toast('Account created.');
       if (data.account_type === 'facility_admin') setTimeout(() => go('admin'), 400);
+      if (data.account_type === 'professional') setTimeout(() => go('pro-profile'), 400);
     } else {
       await api.signIn(data.email.trim(), data.password);
       toast('Signed in.');
@@ -232,6 +257,8 @@ const ACTIONS = {
   ...adminStockActions,
   ...sysadminActions,
   ...locationActions,
+  ...consultActions,
+  ...chatActions,
 };
 
 const SUBMITS = {
@@ -239,9 +266,12 @@ const SUBMITS = {
   ...settingsSubmits,
   ...adminEditSubmits,
   ...adminStockSubmits,
+  ...consultNewSubmits,
+  ...chatSubmits,
+  ...proProfileSubmits,
 };
 
-const CHANGES = { ...settingsChanges, ...adminEditChanges };
+const CHANGES = { ...settingsChanges, ...adminEditChanges, ...consultChanges, ...consultNewChanges };
 
 function bindEvents() {
   document.addEventListener('click', e => {
@@ -273,6 +303,7 @@ function bindEvents() {
 
   // Fired by settings when the account type changes.
   window.addEventListener('medsoft:profile-changed', async () => {
+    store.myProfessional = store.profile?.role === 'professional' ? await api.fetchMyProfessional(store.user) : null;
     await loadMyFacilities();
     renderNavbars(isFacilityAdmin(), store.isSystemAdmin);
     render();
@@ -333,6 +364,8 @@ async function init() {
 
   // Refresh open/closed badges every minute (not on screens with forms).
   setInterval(() => { if (!isFormScreen()) render(); }, 60000);
+  // New consultation messages: check the tab badge every 30 s while the app is open.
+  setInterval(() => { if (!document.hidden && currentRoute().screen !== 'chat') refreshConsultBadge(); }, 30000);
 }
 
 init();

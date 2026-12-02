@@ -1,6 +1,6 @@
 // Settings for everyone (appearance, default search radius) and, when signed in,
 // personal details, password and account type.
-import { store, isFacilityAdmin, accountType } from '../store.js';
+import { store, isFacilityAdmin, isProfessional, accountType } from '../store.js';
 import { CONFIG } from '../config.js';
 import * as api from '../api.js';
 import { esc, applyTheme, rememberRadius } from '../utils.js';
@@ -66,9 +66,18 @@ function accountTypeSection() {
     return `
       <div class="card panel">
         <h3>Account type</h3>
-        <p class="panel-text">System admin. You review, approve and suspend facility listings. Admin accounts can't own or manage a facility.</p>
+        <p class="panel-text">System admin. You verify facility listings and health professionals. Admin accounts can't own a facility or take consultations.</p>
         <p class="panel-text">This account type is managed in Supabase and can't be changed here.</p>
         <button class="btn btn-block btn-outline" data-action="go" data-screen="sysadmin">Open admin dashboard</button>
+      </div>`;
+  }
+  if (isProfessional()) {
+    return `
+      <div class="card panel">
+        <h3>Account type</h3>
+        <p class="panel-text">Health professional. Once Medsoft verifies your registration, patients can chat with you.</p>
+        <button class="btn btn-block btn-outline" data-action="go" data-screen="pro-profile">Edit professional profile</button>
+        <button class="btn btn-block btn-outline" data-action="become-user" style="margin-top:8px">Switch to a user account</button>
       </div>`;
   }
   if (isFacilityAdmin()) {
@@ -85,8 +94,9 @@ function accountTypeSection() {
   return `
     <div class="card panel">
       <h3>Account type</h3>
-      <p class="panel-text">User account. If you run a pharmacy, clinic or hospital, you can list it and keep its stock up to date.</p>
+      <p class="panel-text">User account. If you run a pharmacy, clinic or hospital, or you're a health professional, you can switch.</p>
       <button class="btn btn-block btn-outline" data-action="become-admin">Register a facility</button>
+      <button class="btn btn-block btn-outline" data-action="become-professional" style="margin-top:8px">I'm a health professional</button>
     </div>`;
 }
 
@@ -128,6 +138,12 @@ export const settingsActions = {
     if (accountType() === 'system_admin') { toast('System admin accounts can\'t manage a facility. Use a separate account.', 4000); return; }
     if (!confirm('Register as a facility account? You will be able to list the one pharmacy, clinic or hospital you run.')) return;
     if (await setRole('facility_admin')) { toast('You can now add your facility.'); go('admin-edit', 'new'); }
+  },
+  'become-professional': async () => {
+    if (!store.user) { go('profile'); return; }
+    if (accountType() === 'system_admin') { toast('System admin accounts can\'t take consultations. Use a separate account.', 4000); return; }
+    if (!confirm('Switch to a health professional account? You\'ll add your registration details, and Medsoft verifies them before you can chat with patients.')) return;
+    if (await setRole('professional')) { toast('Now add your professional details.'); go('pro-profile'); }
   },
   'become-user': async () => {
     if (await setRole('user')) { toast('Switched to a user account.'); renderSettings(); }

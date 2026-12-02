@@ -227,7 +227,7 @@ export async function signUp(email, password, fullName, accountType = 'user') {
     email,
     password,
     options: {
-      data: { full_name: fullName, account_type: accountType === 'facility_admin' ? 'facility_admin' : 'user' },
+      data: { full_name: fullName, account_type: ['facility_admin', 'professional'].includes(accountType) ? accountType : 'user' },
       emailRedirectTo: window.location.origin + window.location.pathname,
     },
   });
@@ -313,4 +313,115 @@ export async function mergeLocalSavedInto(user, validIds) {
   const { error } = await sb.from('saved_facilities')
     .upsert(local.map(id => ({ user_id: user.id, facility_id: id })), { onConflict: 'user_id,facility_id', ignoreDuplicates: true });
   if (!error) writeLocalSaved([]);
+}
+
+// ---------- health professionals ----------
+const PRO_COLUMNS = 'user_id,display_name,profession,specialty,license_body,license_number,workplace,bio,languages,available,status,review_note,reviewed_at';
+
+// The signed-in professional's own profile (null if not created yet, or 009 not run).
+export async function fetchMyProfessional(user) {
+  const sb = await getClient();
+  if (!sb || !user) return null;
+  const { data, error } = await sb.from('professionals').select(PRO_COLUMNS).eq('user_id', user.id).maybeSingle();
+  if (error) return null;
+  return data;
+}
+
+export async function saveMyProfessional(user, fields, exists) {
+  const sb = await getClient();
+  const query = exists
+    ? sb.from('professionals').update(fields).eq('user_id', user.id)
+    : sb.from('professionals').insert({ user_id: user.id, ...fields });
+  const { data, error } = await query.select(PRO_COLUMNS).single();
+  if (error) throw error;
+  return data;
+}
+
+// Verified professionals, for patients to choose from (no registration numbers).
+export async function listProfessionals() {
+  const sb = await getClient();
+  if (!sb) return [];
+  const { data, error } = await sb.rpc('list_professionals');
+  if (error) throw error;
+  return data || [];
+}
+
+// ---------- consultations ----------
+export async function myConsultations() {
+  const sb = await getClient();
+  if (!sb) return [];
+  const { data, error } = await sb.rpc('my_consultations');
+  if (error) throw error;
+  return data || [];
+}
+
+// professionalId = null asks any verified professional of that profession. Returns the new id.
+export async function startConsultation({ professionalId = null, profession = null, topic, message }) {
+  const sb = await getClient();
+  const { data, error } = await sb.rpc('start_consultation', {
+    p_professional: professionalId, p_profession: profession, p_topic: topic, p_message: message,
+  });
+  if (error) throw error;
+  return Number(data);
+}
+
+export async function acceptConsultation(id) {
+  const sb = await getClient();
+  const { error } = await sb.rpc('accept_consultation', { p_id: id });
+  if (error) throw error;
+}
+
+export async function closeConsultation(id) {
+  const sb = await getClient();
+  const { error } = await sb.rpc('close_consultation', { p_id: id });
+  if (error) throw error;
+}
+
+export async function markConsultationRead(id) {
+  const sb = await getClient();
+  if (!sb) return;
+  await sb.rpc('mark_consultation_read', { p_id: id });
+}
+
+export async function fetchMessages(consultationId) {
+  const sb = await getClient();
+  const { data, error } = await sb.from('consultation_messages')
+    .select('id,sender_id,body,created_at').eq('consultation_id', consultationId).order('created_at', { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function sendMessage(consultationId, body) {
+  const sb = await getClient();
+  const { data, error } = await sb.from('consultation_messages')
+    .insert({ consultation_id: consultationId, body }).select('id,sender_id,body,created_at').single();
+  if (error) throw error;
+  return data;
+}
+
+// Live messages for one chat. Returns a function that stops listening.
+export async function subscribeToChat(consultationId, onMessage, onConsultationChange) {
+  const sb = await getClient();
+  if (!sb) return () => {};
+  const channel = sb.channel(`medsoft-chat-${consultationId}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'consultation_messages', filter: `consultation_id=eq.${consultationId}` },
+      payload => onMessage(payload.new))
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'consultations', filter: `id=eq.${consultationId}` },
+      payload => onConsultationChange?.(payload.new))
+    .subscribe();
+  return () => { try { sb.removeChannel(channel); } catch { /* already gone */ } };
+}
+
+// ---------- system admin: professionals ----------
+export async function adminListProfessionals() {
+  const sb = await getClient();
+  const { data, error } = await sb.rpc('admin_list_professionals');
+  if (error) throw error;
+  return data || [];
+}
+
+export async function adminReviewProfessional(userId, approve, note = null) {
+  const sb = await getClient();
+  const { error } = await sb.rpc('admin_review_professional', { p_user: userId, p_approve: approve, p_note: note });
+  if (error) throw error;
 }

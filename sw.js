@@ -3,7 +3,7 @@
 // the saved copy is only used when there's no connection.
 // Your Supabase data and map tiles are never cached (always live).
 // Libraries from CDNs (map, Supabase login, fonts) keep a copy so the app shell works offline.
-const CACHE = 'medsoft-v3'; // change this name to force every device to drop old files
+const CACHE = 'medsoft-v4'; // change this name to force every device to drop old files
 const APP_FILES = [
   "./",
   "./index.html",
@@ -36,11 +36,15 @@ const APP_FILES = [
   "./js/screens/admin-edit.js",
   "./js/screens/admin-stock.js",
   "./js/screens/admin.js",
+  "./js/screens/chat.js",
+  "./js/screens/consult-new.js",
+  "./js/screens/consult.js",
   "./js/screens/detail.js",
   "./js/screens/find.js",
   "./js/screens/home.js",
   "./js/screens/location.js",
   "./js/screens/map.js",
+  "./js/screens/pro-profile.js",
   "./js/screens/profile.js",
   "./js/screens/saved.js",
   "./js/screens/settings.js",

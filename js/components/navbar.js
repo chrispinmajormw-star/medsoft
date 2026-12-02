@@ -6,20 +6,28 @@ const USER_NAV = [
   { id: 'saved', label: 'Saved', icon: ICON.saved },
   { id: 'profile', label: 'Profile', icon: ICON.profile },
 ];
+const CONSULT = { id: 'consult', label: 'Consult', icon: ICON.chat };
 const MANAGE = { id: 'admin', label: 'Manage', icon: ICON.building };
 const SYSADMIN = { id: 'sysadmin', label: 'Admin', icon: ICON.shield };
 
 // Sub-pages highlight their parent tab.
-const PARENT = { detail: 'find', settings: 'profile', location: 'profile', 'admin-edit': 'admin', 'admin-stock': 'admin' };
+const PARENT = { detail: 'find', settings: 'profile', location: 'profile', 'admin-edit': 'admin', 'admin-stock': 'admin',
+  'consult-new': 'consult', chat: 'consult', 'pro-profile': 'consult' };
 
+// At most 5 tabs: an account's own tab (Manage / Admin) takes Saved's place; Saved stays in Profile.
 export function renderNavbars(isFacilityAdmin = false, isSystemAdmin = false) {
-  const items = [...USER_NAV.slice(0, 3)];
-  if (isFacilityAdmin) items.push(MANAGE);
-  if (isSystemAdmin) items.push(SYSADMIN);
-  items.push(USER_NAV[3]);
+  const roleTab = isFacilityAdmin ? MANAGE : isSystemAdmin ? SYSADMIN : USER_NAV[2];
+  const items = [USER_NAV[0], USER_NAV[1], CONSULT, roleTab, USER_NAV[3]];
   const html = items.map(n =>
-    `<button data-action="go" data-screen="${n.id}" data-nav-item="${n.id}">${n.icon}${n.label}</button>`).join('');
+    `<button data-action="go" data-screen="${n.id}" data-nav-item="${n.id}">${n.icon}${n.label}${n.id === 'consult' ? '<i class="nav-badge hidden" data-consult-badge></i>' : ''}</button>`).join('');
   document.querySelectorAll('[data-nav]').forEach(nav => { nav.innerHTML = html; });
+}
+
+export function setConsultBadge(n) {
+  document.querySelectorAll('[data-consult-badge]').forEach(b => {
+    b.textContent = n > 9 ? '9+' : String(n);
+    b.classList.toggle('hidden', !n);
+  });
 }
 
 export function setActiveNav(screen) {

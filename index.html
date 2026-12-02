@@ -49,6 +49,10 @@
         <p>We'll show you the nearest 24-hour hospital right away.</p>
         <button class="btn" data-action="emergency">Find now</button>
       </div>
+      <button class="card consult-card" data-action="go" data-screen="consult">
+        <div class="ic tone-primary"><span data-icon="chat"></span></div>
+        <div><h3>Talk to a health professional</h3><p>Chat privately with verified doctors, psychologists, nurses and more.</p></div>
+      </button>
       <div class="sec-head"><h3>Open near you</h3><button data-action="go" data-screen="find">See all</button></div>
       <div class="mini-list" id="nearList"></div>
       <div class="sec-head"><h3>Good to know</h3></div>
@@ -135,6 +139,43 @@
     <div class="topbar"><h2 class="screen-title">My facilities</h2></div>
     <div class="scroll"><div id="adminBody"></div></div>
     <nav class="navbar" data-nav aria-label="Main"></nav>
+  </section>
+
+  <!-- TALK TO A PROFESSIONAL -->
+  <section class="screen" id="scr-consult" aria-label="Talk to a professional">
+    <div class="topbar"><h2 class="screen-title">Talk to a professional</h2></div>
+    <div class="scroll"><div id="consultBody"></div></div>
+    <nav class="navbar" data-nav aria-label="Main"></nav>
+  </section>
+
+  <!-- NEW CONSULTATION -->
+  <section class="screen" id="scr-consult-new" aria-label="New consultation">
+    <div class="detail-head">
+      <button class="iconbtn" data-action="back" data-fallback="consult" aria-label="Back"><span data-icon="back"></span></button>
+      <h2 id="consultNewTitle">New consultation</h2>
+      <span class="head-spacer"></span>
+    </div>
+    <div class="scroll"><div id="consultNewBody"></div></div>
+  </section>
+
+  <!-- CHAT -->
+  <section class="screen" id="scr-chat" aria-label="Consultation">
+    <div class="detail-head">
+      <button class="iconbtn" data-action="back" data-fallback="consult" aria-label="Back"><span data-icon="back"></span></button>
+      <h2 id="chatTitle">Consultation</h2>
+      <button class="btn btn-sm btn-outline btn-danger-outline hidden" id="chatEnd" data-action="chat-end">End</button>
+    </div>
+    <div class="chat-body" id="chatBody"></div>
+  </section>
+
+  <!-- PROFESSIONAL PROFILE -->
+  <section class="screen" id="scr-pro-profile" aria-label="Professional profile">
+    <div class="detail-head">
+      <button class="iconbtn" data-action="back" data-fallback="consult" aria-label="Back"><span data-icon="back"></span></button>
+      <h2>Professional profile</h2>
+      <span class="head-spacer"></span>
+    </div>
+    <div class="scroll"><div id="proProfileBody"></div></div>
   </section>
 
   <!-- YOUR LOCATION -->
